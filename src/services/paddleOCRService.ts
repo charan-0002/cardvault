@@ -72,6 +72,11 @@ class PaddleOcrEngine {
     })().catch((err) => {
       this.initPromise = null;
       const msg = err instanceof Error ? err.message : String(err);
+      if (/dynamically imported module|ChunkLoadError|Failed to load module script/i.test(msg)) {
+        throw new Error(
+          'A newer version of CardVault was just deployed. Please refresh this page once and try PaddleOCR.js again.',
+        );
+      }
       throw new Error(
         `Could not initialize PaddleOCR.js (${msg}). Make sure you are online for the first model download, or switch to Tesseract.js.`,
       );

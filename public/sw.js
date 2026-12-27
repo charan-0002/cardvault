@@ -5,7 +5,7 @@
  * NOTE: Business card images are NEVER uploaded or sent to external servers.
  */
 
-const SHELL_CACHE = 'cardvault-shell-v1';
+const SHELL_CACHE = 'cardvault-shell-v2';
 const OCR_CACHE = 'cardvault-ocr-v1';
 
 const SHELL_ASSETS = [
@@ -70,16 +70,36 @@ self.addEventListener('fetch', (event) => {
   // Only handle same-origin requests for app shell assets
   if (url.origin !== self.location.origin) return;
 
-  // Navigation requests: network-first with cached index.html fallback
+  // Navigation requests: always fetch fresh index.html (no-store) so chunk hashes
+  // stay in sync after a new Vercel deploy; fall back to cache only when offline.
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(new Request(request.url, { cache: 'no-store' }))
         .then((response) => {
-          const copy = response.clone();
-          caches.open(SHELL_CACHE).then((cache) => cache.put('/index.html', copy));
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(SHELL_CACHE).then((cache) => cache.put('/index.html', copy));
+          }
           return response;
         })
         .catch(() => caches.match('/index.html')),
+    );
+    return;
+  }
+
+  // Content-hashed build assets (/assets/*): network-first on miss, cache only valid non-HTML responses
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      caches.open(SHELL_CACHE).then(async (cache) => {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        const response = await fetch(request);
+        const contentType = response.headers.get('content-type') || '';
+        if (response.ok && !contentType.includes('text/html')) {
+          cache.put(request, response.clone());
+        }
+        return response;
+      }),
     );
     return;
   }
